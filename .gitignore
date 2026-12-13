@@ -1,4 +1,7 @@
 # Secrets - never commit
+jitsi.env
+backups/
+sites/*.caddy
 .env
 
 # Runtime state from the containers

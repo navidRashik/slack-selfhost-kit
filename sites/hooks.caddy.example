@@ -1,0 +1,4 @@
+# Alert relay (Sentry webhook receiver)
+{$HOOKS_DOMAIN} {
+	reverse_proxy sentry-hook:8123
+}

@@ -1,17 +1,16 @@
 # Self-Hosted Slack Replacement Kit
 
-One Docker Compose stack: Rocket.Chat (chat) + MongoDB 8.2 + Jitsi Meet
-(group calls) + Caddy (automatic HTTPS) + a tiny Sentry webhook relay.
+One Docker Compose stack: Rocket.Chat (chat) + MongoDB 8.0 + Jitsi Meet
+(group calls) + Caddy (automatic HTTPS) + an optional Sentry webhook relay.
 
 ## Component versions (verified 2026-12-13)
 
-| Component | What this kit runs | Latest upstream |
-| --- | --- | --- |
-| Rocket.Chat | 9.1.0, pinned via `RC_RELEASE` | 9.1.0 (released 2026-12-03) - the kit is on the newest release |
-| MongoDB | `mongo:8.2` tag, auto-pulls the latest 8.2.x patch | Rocket.Chat 9.1 officially supports MongoDB 8.x (verified with 8.2); MongoDB 9.0 is not supported by Rocket.Chat yet, so it is deliberately not used |
-| Jitsi Meet | `:stable` images, always the latest stable release | stable-11509-2 (2026-12-03) |
-| Caddy | `caddy:2-alpine`, auto-tracks the latest 2.x | 2.11.9 |
-| sentry-hook (optional) | python:3.14-alpine, flask 3.1.3, requests 2.34.2, gunicorn 27.0.1 | rebuilt with `docker compose build` |
+| Component | Pinned as |
+| --- | --- |
+| Rocket.Chat | 9.1.0 (`RC_RELEASE`) |
+| MongoDB | `mongo:8.0` (`MONGO_RELEASE`), the only series Rocket.Chat 9.1.0 lists |
+| Jitsi Meet | `ghcr.io/jitsi/*:stable-11509-2` (`JITSI_VERSION`) |
+| Caddy | `caddy:2-alpine` |
 
 ## Why this exists
 
@@ -26,61 +25,79 @@ calls through self-hosted Jitsi (desktop solid; mobile ringing upstream-experime
 mobile push, ops alerts from Sentry/Datadog via the optional relay (deferred), and
 REST API / MCP access for bots and AI agents.
 
+## Read before you deploy
+
+- **No DNS record for calls?** Pass `chat.yourdomain.com:8443` as the meet
+  domain to `setup.sh` and open 8443/tcp.
+- **Push limit.** Mobile push needs Rocket.Chat Cloud registration and the free
+  plans cap monthly pushes; message text passes through their gateway unless you
+  turn on "hide content". Check https://www.rocket.chat/pricing against your team size.
+- **Meetings are private.** Jitsi only accepts tokens signed by Rocket.Chat.
+  Install the Jitsi app from the Marketplace, then set: domain = your meet domain,
+  Token authentication = on, Application ID = `rocketchat`, Secret =
+  `JWT_APP_SECRET` from `jitsi.env`, Token audience = `RocketChat`.
+- **Sign-up is closed.** Admins create or invite users.
+- **Docker bypasses ufw** for published ports (80, 443, 10000/udp here).
+
 ## Documentation
 
-- `Self-Hosted-Slack-Setup-Guide.pdf` — the complete 13-page runbook: deploy,
-  workspace setup, push gateway, Jitsi calls, MCP/CLI access, backups, troubleshooting
 - [AGENTS.md](AGENTS.md) — project context for AI agents and maintainers: what this
   is, why every decision was made, hard rules for changing anything
 - [ROADMAP.md](ROADMAP.md) — phased plan (deployment → Plane CE tracking →
   observability → agents → hardening) and the decision log
 
-## Quick start (about 30 minutes, mostly DNS propagation)
+## Quick start
 
 ```bash
-# 1. Provision a fresh Ubuntu 24.04 VPS: 4 vCPU / 8 GB RAM / 100 GB SSD
-# 2. Open firewall ports: 22/tcp, 80/tcp, 443/tcp, 10000/udp
-# 3. Create 3 DNS A records -> VPS IP:   chat.yourdomain  meet.yourdomain  hooks.yourdomain
-# 4. Install Docker, then upload this folder to /opt/slack-selfhost-kit
-ssh root@YOUR_VPS_IP
-apt-get update && apt-get -y install docker.io docker-compose-v2
-# 5. Configure (fills domains, generates all secrets)
+# 1. Fresh Ubuntu VPS (MongoDB 8.0 will not start on Linux 6.19 - 7.0.13,
+#    check with `uname -r`): 4 vCPU / 8 GB RAM / 100 GB SSD. SSH keys only.
+# 2. Firewall, at the host panel too: 22/tcp, 80/tcp, 443/tcp, 10000/udp
+#    (plus 8443/tcp if meetings use port 8443)
+# 3. DNS A records -> VPS IP:   chat.yourdomain   meet.yourdomain
+# 4. Install Docker and clone this repo
+apt-get update && apt-get -y install docker.io docker-compose-v2 git
+git clone https://github.com/navidRashik/slack-selfhost-kit.git /opt/slack-selfhost-kit
 cd /opt/slack-selfhost-kit
-./setup.sh chat.yourdomain.com meet.yourdomain.com hooks.yourdomain.com you@example.com
+# 5. Configure (writes .env and jitsi.env with generated secrets)
+./setup.sh chat.yourdomain.com meet.yourdomain.com admin@yourdomain.com
 # 6. Launch
 docker compose up -d
-docker compose logs -f rocketchat   # wait until the server logs that it is running
+docker compose logs -f rocketchat
 ```
 
-Admin login: `grep -E 'ADMIN_' .env` (username `admin`, generated password).
+Admin login: `grep ^ADMIN_ .env`. The third `setup.sh` argument is the admin account's email.
 
-After first boot, finish setup inside Rocket.Chat (push gateway, Jitsi
-provider, mobile ringing) - covered in the PDF guide. The Sentry/Datadog
-relay ships pre-wired but is OPTIONAL: leave `RC_HOOK_URL_*` empty for now
-and connect your alert sources later (see Appendix A of the guide).
+Then create the team channels (`general` already exists):
+
+```bash
+./channels.sh   # public: sales, bugs; invite-only: developers, tech-team
+```
+
+`channels.sh` logs in with the password in `.env`, so run it first. Then change
+that password and turn on 2FA.
 
 ## File map
 
 | File | Purpose |
 | --- | --- |
-| `docker-compose.yml` | The whole stack, 9 containers |
+| `docker-compose.yml` | The whole stack |
 | `.env.example` | All configuration; `setup.sh` turns it into `.env` |
 | `Caddyfile` | Reverse proxy + automatic Let's Encrypt certificates |
 | `setup.sh` | One-time configuration script (domains, secrets, dirs) |
+| `jitsi.env.example` | Jitsi settings and token login |
+| `channels.sh` | Creates the team channels |
+| `backup.sh` | Nightly database dump |
 | `sentry-hook/` | Flask relay: Sentry webhooks -> #alerts / #alerts-critical |
 | `AGENTS.md` | Project context for AI agents and maintainers |
 | `ROADMAP.md` | Phased plan and decision log |
-| `Self-Hosted-Slack-Setup-Guide.pdf` | The complete runbook |
 
 ## Daily operations
 
 ```bash
 docker compose ps                      # status
 docker compose logs -f rocketchat      # logs
-# Backup (run nightly via cron):
-docker exec slack-selfhost-mongo-1 sh -c 'mongodump --archive --gzip' > mongo-$(date +%F).archive.gz
-docker run --rm -v slack-selfhost_rocketchat_uploads:/data -v $PWD:/backup alpine \
-  tar czf /backup/uploads-$(date +%F).tgz -C /data .
+# Backup (add to cron; copy the files off the server):
+./backup.sh
 # Update Rocket.Chat: edit RC_RELEASE in .env, then
 docker compose pull && docker compose up -d
 ```

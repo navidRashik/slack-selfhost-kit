@@ -1,13 +1,12 @@
 # =============================================================================
 # Self-hosted Slack replacement - one-command stack
-# Rocket.Chat + MongoDB 8.2 + Jitsi Meet + Caddy (auto-TLS) + Sentry hook relay
+# Rocket.Chat + MongoDB 8.0 + Jitsi Meet + Caddy (auto-TLS) + optional Sentry hook relay
 #
 # Versions verified against upstream on 2026-12-13:
-#   Rocket.Chat 9.1.0 - the newest release (2026-12-03), pinned in .env
-#   MongoDB     8.2.x - latest 8.2 patch via the mongo:8.2 tag; Rocket.Chat 9.1
-#                     supports MongoDB 8.x only, so 9.0 is deliberately NOT used
-#   Jitsi Meet  :stable tag = latest stable release (stable-11509-2, 2026-12-03)
-#   Caddy       caddy:2-alpine tag = latest 2.x (2.11.9)
+#   Rocket.Chat 9.1.0 - pinned in .env; lists MongoDB 8.0 as its only compatible series
+#   MongoDB     8.0.x - latest 8.0 patch via the mongo:8.0 tag
+#   Jitsi Meet  stable-11509-2 from ghcr.io/jitsi (Docker Hub jitsi/* is no longer updated)
+#   Caddy       caddy:2-alpine
 #
 # Start:   docker compose up -d
 # Status:  docker compose ps
@@ -16,22 +15,31 @@
 
 name: slack-selfhost
 
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
 
   # ---------------------------------------------------------------- reverse proxy
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    logging: *logging
     ports:
       - "80:80"
       - "443:443"
+      # Only used when MEET_DOMAIN is <chat domain>:8443 (no second DNS record)
+      - "8443:8443"
     environment:
       CHAT_DOMAIN: ${CHAT_DOMAIN}
       MEET_DOMAIN: ${MEET_DOMAIN}
       HOOKS_DOMAIN: ${HOOKS_DOMAIN}
-      ACME_EMAIL: ${ACME_EMAIL}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./sites:/etc/caddy/sites:ro
       - caddy_data:/data
       - caddy_config:/config
     networks:
@@ -40,12 +48,12 @@ services:
     depends_on:
       - rocketchat
       - jitsi-web
-      - sentry-hook
 
-  # ------------------------------------------------- MongoDB 8.2 replica set (required)
+  # ------------------------------------------------- MongoDB 8.0 replica set (required)
   mongo:
     image: mongo:${MONGO_RELEASE}
     restart: unless-stopped
+    logging: *logging
     command: ["mongod", "--oplogSize", "128", "--replSet", "rs0"]
     volumes:
       - mongo_data:/data/db
@@ -62,13 +70,17 @@ services:
   mongo-init:
     image: mongo:${MONGO_RELEASE}
     restart: "no"
+    logging: *logging
     depends_on:
       mongo:
         condition: service_healthy
-    entrypoint: >
-      /bin/sh -c 'sleep 3; mongosh --host mongo --quiet --eval
-      "try { rs.status().ok } catch (e) { rs.initiate({_id: '\'rs0'\',
-      members: [{_id: 0, host: '\'mongo:27017'\'}]}).ok }"'
+    entrypoint:
+      - mongosh
+      - --host
+      - mongo
+      - --quiet
+      - --eval
+      - "try { rs.status().ok } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongo:27017'}]}).ok }"
     networks:
       - chat
 
@@ -76,9 +88,12 @@ services:
   rocketchat:
     image: registry.rocket.chat/rocketchat/rocket.chat:${RC_RELEASE}
     restart: unless-stopped
+    logging: *logging
     depends_on:
       mongo:
         condition: service_healthy
+      mongo-init:
+        condition: service_completed_successfully
     environment:
       PORT: "3000"
       ROOT_URL: "https://${CHAT_DOMAIN}"
@@ -86,15 +101,22 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_USERNAME: ${ADMIN_USERNAME}
       ADMIN_PASS: ${ADMIN_PASS}
+      # No public sign-up: accounts are created or invited by an admin
+      OVERWRITE_SETTING_Accounts_RegistrationForm: "Disabled"
+      # No mail server is configured, so do not require emailed login codes
+      OVERWRITE_SETTING_Accounts_TwoFactorAuthentication_By_Email_Auto_Opt_In: "false"
+      OVERWRITE_SETTING_Show_Setup_Wizard: "completed"
     volumes:
       - rocketchat_uploads:/app/uploads
     networks:
       - chat
 
-  # -------------------------------------------------- Sentry webhook relay (Flask app)
+  # ------------------------------ Sentry webhook relay (off unless profile "alerts")
   sentry-hook:
     build: ./sentry-hook
+    profiles: ["alerts"]
     restart: unless-stopped
+    logging: *logging
     environment:
       RC_HOOK_URL_CRITICAL: ${RC_HOOK_URL_CRITICAL}
       RC_HOOK_URL_DEFAULT: ${RC_HOOK_URL_DEFAULT}
@@ -105,40 +127,57 @@ services:
       - chat
 
   # ---------------------------------------------------------------- Jitsi Meet
+  # Mirrors the upstream docker-jitsi-meet compose file for JITSI_VERSION.
+  # XMPP names stay at the image defaults (meet.jitsi); they are internal only.
   jitsi-web:
-    image: jitsi/web:stable
+    image: ghcr.io/jitsi/web:${JITSI_VERSION}
     restart: unless-stopped
-    env_file:
-      - .env
-    environment:
-      HTTP_PORT: "8080"
+    logging: *logging
+    env_file: jitsi.env
+    read_only: true
+    tmpfs:
+      - /run:size=16M,mode=1750,exec
+      - /tmp:size=16M,mode=1777,noexec
     volumes:
       - ./jitsi-cfg/web:/config:Z
-      - ./jitsi-cfg/transcripts:/usr/share/jitsi-meet/transcripts:Z
+      - ./jitsi-cfg/storage/web:/storage:Z
+      - ./jitsi-cfg/storage/transcripts:/usr/share/jitsi-meet/transcripts:ro,z
     networks:
       - meet
+    depends_on:
+      - jitsi-jvb
 
   jitsi-prosody:
-    image: jitsi/prosody:stable
+    image: ghcr.io/jitsi/prosody:${JITSI_VERSION}
     restart: unless-stopped
-    env_file:
-      - .env
+    logging: *logging
+    env_file: jitsi.env
+    read_only: true
+    tmpfs:
+      - /run:size=16M,mode=1750,exec
+      - /tmp:size=16M,mode=1777,noexec
     expose:
       - "5222"
       - "5347"
+      - "5280"
     volumes:
       - ./jitsi-cfg/prosody/config:/config:Z
       - ./jitsi-cfg/prosody/prosody-plugins-custom:/prosody-plugins-custom:Z
+      - ./jitsi-cfg/storage/prosody:/var/lib/prosody:Z
     networks:
       meet:
         aliases:
-          - xmpp.${XMPP_DOMAIN}
+          - xmpp.meet.jitsi
 
   jitsi-jicofo:
-    image: jitsi/jicofo:stable
+    image: ghcr.io/jitsi/jicofo:${JITSI_VERSION}
     restart: unless-stopped
-    env_file:
-      - .env
+    logging: *logging
+    env_file: jitsi.env
+    read_only: true
+    tmpfs:
+      - /run:size=32M,mode=1750,exec
+      - /tmp:size=16M,mode=1777,noexec
     depends_on:
       - jitsi-prosody
     volumes:
@@ -147,16 +186,18 @@ services:
       - meet
 
   jitsi-jvb:
-    image: jitsi/jvb:stable
+    image: ghcr.io/jitsi/jvb:${JITSI_VERSION}
     restart: unless-stopped
-    env_file:
-      - .env
+    logging: *logging
+    env_file: jitsi.env
+    read_only: true
+    tmpfs:
+      - /run:size=32M,mode=1750,exec
+      - /tmp:size=16M,mode=1777,noexec
     depends_on:
       - jitsi-prosody
     ports:
       - "10000:10000/udp"
-    environment:
-      DOCKER_HOST_ADDRESS: ${VPS_IP}
     volumes:
       - ./jitsi-cfg/jvb:/config:Z
     networks:

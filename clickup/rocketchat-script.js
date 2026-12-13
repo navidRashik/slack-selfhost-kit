@@ -12,8 +12,11 @@ class Script {
     if (!id) {
       return { error: { success: false, message: 'no task id' } };
     }
-    const name = String(task.name || 'Task').replace(/\s+/g, ' ')
-      .replace(/\b(?:https?:\/\/|www\.)\S+/gi, '[link]').replace(/[\[\]()<>@*_`~|]/g, ' ').slice(0, 200);
+    // Markup is removed first, then anything that would be turned into a link
+    const name = String(task.name || 'Task')
+      .replace(/[\[\]()<>@*_`~|]/g, ' ')
+      .replace(/\S*(?::\/\/|www\.|[A-Za-z0-9-]\.[A-Za-z]{2,})\S*/g, '[link]')
+      .replace(/\s+/g, ' ').slice(0, 200);
     return { content: { text: `ClickUp: ${name}\nhttps://app.clickup.com/t/${id}` } };
   }
 }

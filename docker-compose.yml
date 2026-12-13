@@ -2,6 +2,13 @@
 # Self-hosted Slack replacement - one-command stack
 # Rocket.Chat + MongoDB 8.2 + Jitsi Meet + Caddy (auto-TLS) + Sentry hook relay
 #
+# Versions verified against upstream on 2026-12-13:
+#   Rocket.Chat 9.1.0 - the newest release (2026-12-03), pinned in .env
+#   MongoDB     8.2.x - latest 8.2 patch via the mongo:8.2 tag; Rocket.Chat 9.1
+#                     supports MongoDB 8.x only, so 9.0 is deliberately NOT used
+#   Jitsi Meet  :stable tag = latest stable release (stable-11509-2, 2026-12-03)
+#   Caddy       caddy:2-alpine tag = latest 2.x (2.11.9)
+#
 # Start:   docker compose up -d
 # Status:  docker compose ps
 # Logs:    docker compose logs -f rocketchat
@@ -60,7 +67,7 @@ services:
         condition: service_healthy
     entrypoint: >
       /bin/sh -c 'sleep 3; mongosh --host mongo --quiet --eval
-      "try { rs.status().ok } catch (e) { rs.initiate({_id: '\'rs0'\'',
+      "try { rs.status().ok } catch (e) { rs.initiate({_id: '\'rs0'\',
       members: [{_id: 0, host: '\'mongo:27017'\'}]}).ok }"'
     networks:
       - chat

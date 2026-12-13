@@ -3,6 +3,16 @@
 One Docker Compose stack: Rocket.Chat (chat) + MongoDB 8.2 + Jitsi Meet
 (group calls) + Caddy (automatic HTTPS) + a tiny Sentry webhook relay.
 
+## Component versions (verified 2026-12-13)
+
+| Component | What this kit runs | Latest upstream |
+| --- | --- | --- |
+| Rocket.Chat | 9.1.0, pinned via `RC_RELEASE` | 9.1.0 (released 2026-12-03) - the kit is on the newest release |
+| MongoDB | `mongo:8.2` tag, auto-pulls the latest 8.2.x patch | Rocket.Chat 9.1 officially supports MongoDB 8.x (verified with 8.2); MongoDB 9.0 is not supported by Rocket.Chat yet, so it is deliberately not used |
+| Jitsi Meet | `:stable` images, always the latest stable release | stable-11509-2 (2026-12-03) |
+| Caddy | `caddy:2-alpine`, auto-tracks the latest 2.x | 2.11.9 |
+| sentry-hook (optional) | python:3.14-alpine, flask 3.1.3, requests 2.34.2, gunicorn 27.0.1 | rebuilt with `docker compose build` |
+
 ## Why this exists
 
 A 50-person team (mixed technical and non-technical) wanted a Slack replacement they

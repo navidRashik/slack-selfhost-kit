@@ -14,8 +14,8 @@ and non-technical)**, packaged as a single Docker Compose stack:
 | --- | --- | --- |
 | Rocket.Chat | 9.1.0 (`RC_RELEASE`) | Channels, DMs, threads, file sharing, official mobile/desktop apps |
 | MongoDB | 8.2 (`MONGO_RELEASE`), single-node replica set `rs0` | All chat state; Rocket.Chat requires an oplog, hence the replica set |
-| Jitsi Meet | `stable` images | Self-hosted voice/video calls: web, prosody, jicofo, jvb |
-| Caddy | 2-alpine | Reverse proxy; automatic Let's Encrypt TLS for three subdomains |
+| Jitsi Meet | `stable` images (currently stable-11509-2) | Self-hosted voice/video calls: web, prosody, jicofo, jvb |
+| Caddy | 2-alpine (currently 2.11.9) | Reverse proxy; automatic Let's Encrypt TLS for three subdomains |
 | sentry-hook | built from `./sentry-hook` | Tiny optional relay: Sentry/Datadog webhooks → Rocket.Chat channels (staged, deferred) |
 
 Target deployment: one VPS (Ubuntu 24.04, 4 vCPU / 8 GB RAM / 100 GB SSD), three DNS
@@ -84,7 +84,11 @@ backup commands that reference them stay stable regardless of the folder name.
    `.env.example` AND the `sed` list in `setup.sh` in the same commit.
 3. **Version pins are deliberate.** `RC_RELEASE=9.1.0`, `MONGO_RELEASE=8.2` live in
    `.env`. Do not bump them in a generic "update deps" pass; upgrades follow guide
-   §9.3 (backup first, never skip more than one major version at a time).
+   §9.3 (backup first, never skip more than one major version at a time). Do NOT
+   move MongoDB to 9.x until the Rocket.Chat releases API lists 9.x in
+   `compatibleMongoVersions` for the pinned RC release (check with
+   `curl -s https://releases.rocket.chat/<version>/info`) - as of Rocket.Chat
+   9.1.0 only the 8.0-series is supported (verified with 8.2).
 4. **Rocket.Chat's image** comes from `registry.rocket.chat/rocketchat/rocket.chat`,
    not Docker Hub.
 5. **MongoDB must run with `--replSet rs0`.** The one-shot `mongo-init` service does
@@ -107,5 +111,9 @@ backup commands that reference them stay stable regardless of the folder name.
 - [x] `sentry-hook` relay code (optional; disabled until `RC_HOOK_URL_*` filled)
 - [x] README quick start and daily operations
 - [x] `Self-Hosted-Slack-Setup-Guide.pdf` — 13-page runbook, QA-checked
+- [x] Version audit 2026-12-13: all pins checked against upstream - Rocket.Chat
+      9.1.0 is the newest release, MongoDB held at 8.2 for compatibility, Jitsi
+      and Caddy ride auto-updating tags (stable-11509-2 / 2.11.9), sentry-hook
+      bumped to python 3.14-alpine + flask 3.1.3 + requests 2.34.2 + gunicorn 27.0.1
 - [ ] **Not yet deployed** — no VPS has run `setup.sh`; nothing here is live yet
 - [ ] ClickUp-replacement kit (Plane CE) — planned, separate repo/VPS (ROADMAP.md §Phase 2)

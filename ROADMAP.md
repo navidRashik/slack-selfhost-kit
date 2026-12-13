@@ -10,6 +10,10 @@ phase completes or a decision changes.
 - One-time `setup.sh` (domains, generated secrets, Jitsi config dirs)
 - Optional Sentry/Datadog relay staged but disabled
 - 13-page PDF runbook (`Self-Hosted-Slack-Setup-Guide.pdf`)
+- Version audit 2026-12-13: Rocket.Chat 9.1.0 confirmed as the newest release;
+  MongoDB held at 8.2 (Rocket.Chat 9.1.0 lists only the 8.0-series as
+  compatible); Jitsi `:stable` = stable-11509-2; Caddy 2.11.9; sentry-hook
+  on python 3.14-alpine, flask 3.1.3, requests 2.34.2, gunicorn 27.0.1
 
 ## Phase 1 — Production deployment — NEXT
 
@@ -78,3 +82,4 @@ Decision on record: **Plane Community Edition, self-hosted** ($0, unlimited user
 | 4 | Mobile call ringing accepted as experimental | Desktop calls fully solid; mobile rings via an upstream experimental flag — communicated to the team |
 | 5 | Plane CE for project tracking | $0 self-hosted, unlimited users, closest modern UX to ClickUp; OpenProject CE is the runner-up when Gantt/wiki/time tracking are must-haves |
 | 6 | Plane on a separate VPS | Keeps the 8 GB chat VPS within its RAM budget and isolates failure domains |
+| 7 | MongoDB stays on 8.x, not 9.0 | Rocket.Chat 9.1.0's releases API lists `compatibleMongoVersions: ["8.0"]` (verified with 8.2); MongoDB 9.0 exists upstream but would fail Rocket.Chat's version check - revisit when Rocket.Chat adds 9.x support |

@@ -12,7 +12,8 @@ class Script {
     if (!id) {
       return { error: { success: false, message: 'no task id' } };
     }
-    const name = String(task.name || 'Task').replace(/[\[\]()<>@*_`~|]/g, ' ').slice(0, 200);
+    const name = String(task.name || 'Task').replace(/\s+/g, ' ')
+      .replace(/\b(?:https?:\/\/|www\.)\S+/gi, '[link]').replace(/[\[\]()<>@*_`~|]/g, ' ').slice(0, 200);
     return { content: { text: `ClickUp: ${name}\nhttps://app.clickup.com/t/${id}` } };
   }
 }

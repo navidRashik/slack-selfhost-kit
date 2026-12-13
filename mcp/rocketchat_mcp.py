@@ -21,11 +21,16 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 OPENER = urllib.request.build_opener(NoRedirect)
+PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+
+
+class ToolError(Exception):
+    """An error whose text is safe to show: it never contains the token."""
 
 
 def token():
-    if os.environ.get("RC_TOKEN"):
-        return os.environ["RC_TOKEN"]
+    if os.environ.get("RC_TOKEN", "").strip():
+        return os.environ["RC_TOKEN"].strip()
     return subprocess.run(
         ["security", "find-generic-password", "-s", "rocketchat-mcp",
          "-a", os.environ["RC_USER_ID"], "-w"],
@@ -35,7 +40,7 @@ def token():
 def api(path, params=None, body=None):
     base = os.environ["RC_URL"].rstrip("/")
     if not base.startswith("https://"):
-        raise ValueError("RC_URL must start with https://")
+        raise ToolError("RC_URL must start with https://")
     url = f"{base}/api/v1/{path}"
     if params:
         url += "?" + urllib.parse.urlencode(params)
@@ -47,7 +52,8 @@ def api(path, params=None, body=None):
         with OPENER.open(request, timeout=30) as response:
             return json.load(response)
     except urllib.error.HTTPError as error:
-        raise RuntimeError(f"Rocket.Chat returned HTTP {error.code}") from None
+        hint = " (rate limit, wait a minute)" if error.code == 429 else ""
+        raise ToolError(f"Rocket.Chat returned HTTP {error.code}{hint}") from None
 
 
 def rooms():
@@ -55,16 +61,40 @@ def rooms():
 
 
 def room(name):
-    wanted = name.lstrip("#@")
-    for item in rooms():
-        if wanted in (item.get("name"), item.get("fname"), item["rid"]):
+    """Find a room by id or exact name. "#x" is a channel, "@x" a direct chat.
+
+    Display names are never matched: users can set theirs to a channel's name.
+    """
+    mine = rooms()
+    for item in mine:
+        if item["rid"] == name:
             return item
-    raise ValueError(f"You are not in a room called {name!r}")
+    kinds = {"#": ("c", "p"), "@": ("d",)}.get(name[:1])
+    wanted = name[1:] if kinds else name
+    matches = [r for r in mine if r.get("name") == wanted
+               and r["t"] in (kinds or ("c", "p", "d"))]
+    if len(matches) != 1:
+        raise ToolError(f"No single room of yours is named {name!r}; "
+                        "use #channel or @username")
+    return matches[0]
 
 
 def brief(messages):
-    return [{"time": m.get("ts"), "from": m.get("u", {}).get("username"),
-             "text": m.get("msg", "")} for m in messages]
+    found = []
+    for m in messages:
+        if m.get("t") and m["t"] != "e2e":  # join/leave and other system lines
+            continue
+        item = {"time": m.get("ts"), "from": m.get("u", {}).get("username"),
+                "text": m.get("msg", "")}
+        extra = [f["name"] for f in m.get("files", []) if f.get("name")]
+        extra += [a[k] for a in m.get("attachments", [])
+                  for k in ("title", "text", "description") if a.get(k)]
+        if extra:
+            item["attached"] = extra
+        if m.get("tmid"):
+            item["reply_in_thread"] = m["tmid"]
+        found.append(item)
+    return found
 
 
 def list_rooms():
@@ -75,9 +105,12 @@ def list_rooms():
 
 def read_messages(channel, count=30):
     target = room(channel)
-    endpoint = {"c": "channels", "p": "groups", "d": "im"}[target["t"]]
+    endpoint = {"c": "channels", "p": "groups", "d": "im"}.get(target["t"])
+    if not endpoint:
+        raise ToolError("This kind of room is not supported")
     found = api(f"{endpoint}.history",
-                {"roomId": target["rid"], "count": max(1, min(int(count), 100))})
+                {"roomId": target["rid"], "showThreadMessages": "true",
+                 "count": max(1, min(int(count), 100))})
     return brief(reversed(found["messages"]))
 
 
@@ -118,7 +151,9 @@ def tools():
 
 def handle(method, params):
     if method == "initialize":
-        return {"protocolVersion": params.get("protocolVersion", "2025-06-18"),
+        return {"protocolVersion": (params.get("protocolVersion")
+                                    if params.get("protocolVersion") in PROTOCOLS
+                                    else PROTOCOLS[0]),
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": "rocketchat", "version": "1.0.0"}}
     if method == "ping":
@@ -127,27 +162,35 @@ def handle(method, params):
         return {"tools": [spec for _, spec in tools().values()]}
     if method == "tools/call":
         try:
-            func = tools()[params["name"]][0]
-            result = func(**params.get("arguments", {}))
-            return {"content": [{"type": "text", "text": json.dumps(result)}]}
-        except Exception as error:  # reported to the model, server stays up
-            return {"isError": True,
-                    "content": [{"type": "text", "text": str(error)}]}
+            available = tools()
+            if params.get("name") not in available:
+                raise ToolError("Unknown or disabled tool")
+            result = available[params["name"]][0](**(params.get("arguments") or {}))
+            text = json.dumps(result, ensure_ascii=False)
+            return {"content": [{"type": "text", "text": text}]}
+        except ToolError as error:
+            text = str(error)
+        except Exception as error:  # type only: messages can quote the token
+            text = f"Request failed ({type(error).__name__})"
+        return {"isError": True, "content": [{"type": "text", "text": text}]}
     raise KeyError(method)
 
 
 def main():
+    sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+    sys.stdout.reconfigure(encoding="utf-8")
     for line in sys.stdin:
         try:
             message = json.loads(line)
         except ValueError:
             continue
-        if "id" not in message:  # notification: no reply
+        if not isinstance(message, dict) or "id" not in message:  # notification: no reply
             continue
         reply = {"jsonrpc": "2.0", "id": message["id"]}
         try:
+            params = message.get("params")
             reply["result"] = handle(message.get("method"),
-                                     message.get("params") or {})
+                                     params if isinstance(params, dict) else {})
         except KeyError:
             reply["error"] = {"code": -32601, "message": "Method not found"}
         print(json.dumps(reply), flush=True)

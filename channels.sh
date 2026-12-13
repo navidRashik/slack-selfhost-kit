@@ -30,7 +30,8 @@ create() { # create <channels|groups> <name>
   esac
 }
 # The first admin is not added to #general automatically
-curl -sf -K "$auth" -H 'Content-Type: application/json' -d '{"roomId":"GENERAL"}' "$base/channels.join" >/dev/null &&
-  echo "joined general"
+curl -sf -K "$auth" -H 'Content-Type: application/json' -d '{"roomId":"GENERAL"}' "$base/channels.join" >/dev/null ||
+  { echo "FAILED  joining general" >&2; exit 1; }
+echo "joined  general"
 for name in $PUBLIC_CHANNELS; do create channels "$name"; done
 for name in $PRIVATE_CHANNELS; do create groups "$name"; done

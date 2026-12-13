@@ -17,7 +17,12 @@ CHAT_DOMAIN="$1"
 MEET_DOMAIN="$2"
 ADMIN_EMAIL="$3"
 
-if [ -f .env ]; then
+# These characters would corrupt the sed replacements below
+case "$CHAT_DOMAIN$MEET_DOMAIN$ADMIN_EMAIL" in
+  *[\&\|\\[:space:]]*) echo "Domains and email must not contain & | \\ or spaces"; exit 1 ;;
+esac
+
+if [ -f .env ] || [ -f jitsi.env ]; then
   echo ".env already exists - keeping it. Delete .env and jitsi.env first if you want a clean start."
   exit 0
 fi

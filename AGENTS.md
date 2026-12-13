@@ -13,14 +13,13 @@ and non-technical)**, packaged as a single Docker Compose stack:
 | Component | Version | Role |
 | --- | --- | --- |
 | Rocket.Chat | 9.1.0 (`RC_RELEASE`) | Channels, DMs, threads, file sharing, official mobile/desktop apps |
-| MongoDB | 8.2 (`MONGO_RELEASE`), single-node replica set `rs0` | All chat state; Rocket.Chat requires an oplog, hence the replica set |
+| MongoDB | 8.0 (`MONGO_RELEASE`), single-node replica set `rs0` | All chat state; Rocket.Chat requires an oplog, hence the replica set |
 | Jitsi Meet | `stable` images (currently stable-11509-2) | Self-hosted voice/video calls: web, prosody, jicofo, jvb |
-| Caddy | 2-alpine (currently 2.11.9) | Reverse proxy; automatic Let's Encrypt TLS for three subdomains |
+| Caddy | 2-alpine (currently 2.11.9) | Reverse proxy; automatic Let's Encrypt TLS for each domain |
 | sentry-hook | built from `./sentry-hook` | Tiny optional relay: Sentry/Datadog webhooks → Rocket.Chat channels (staged, deferred) |
 
-Target deployment: one VPS (Ubuntu 24.04, 4 vCPU / 8 GB RAM / 100 GB SSD), three DNS
+Target deployment: one VPS (Ubuntu, 4 vCPU / 8 GB RAM / 100 GB SSD), two DNS
 A records, roughly 30 minutes of work. The full step-by-step runbook is
-`Self-Hosted-Slack-Setup-Guide.pdf` (13 pages, repo root).
 
 ## 2. Use cases this kit must support
 
@@ -48,7 +47,6 @@ A records, roughly 30 minutes of work. The full step-by-step runbook is
 | `Caddyfile` | Reverse-proxy rules; certificates issued and renewed automatically |
 | `sentry-hook/` | Optional Flask relay (Sentry/Datadog → Rocket.Chat), disabled until wired |
 | `.gitignore` | Keeps `.env`, `jitsi-cfg/`, and backups out of version control |
-| `Self-Hosted-Slack-Setup-Guide.pdf` | The full operations runbook: deploy, workspace, push, calls, MCP/CLI, backups, troubleshooting, appendix (file map + every env variable) |
 | `AGENTS.md` | This file — project context |
 | `ROADMAP.md` | Phased plan and decision log |
 
@@ -82,7 +80,7 @@ backup commands that reference them stay stable regardless of the folder name.
    comment lines (older Docker Compose versions mis-parse inline comments). `setup.sh`
    replaces them via its `sed` list. Adding a variable means updating BOTH
    `.env.example` AND the `sed` list in `setup.sh` in the same commit.
-3. **Version pins are deliberate.** `RC_RELEASE=9.1.0`, `MONGO_RELEASE=8.2` live in
+3. **Version pins are deliberate.** `RC_RELEASE=9.1.0`, `MONGO_RELEASE=8.0` live in
    `.env`. Do not bump them in a generic "update deps" pass; upgrades follow guide
    §9.3 (backup first, never skip more than one major version at a time). Do NOT
    move MongoDB to 9.x until the Rocket.Chat releases API lists 9.x in

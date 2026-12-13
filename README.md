@@ -38,12 +38,9 @@ REST API / MCP access for bots and AI agents.
   `JWT_APP_SECRET` from `jitsi.env`, Token audience = `RocketChat`.
 - **Sign-up is closed.** Admins create or invite users.
 - **Docker bypasses ufw** for published ports (80, 443, 10000/udp here).
-- The PDF guide predates these changes. Where they differ, this README wins.
 
 ## Documentation
 
-- `Self-Hosted-Slack-Setup-Guide.pdf` — the complete 13-page runbook: deploy,
-  workspace setup, push gateway, Jitsi calls, MCP/CLI access, backups, troubleshooting
 - [AGENTS.md](AGENTS.md) — project context for AI agents and maintainers: what this
   is, why every decision was made, hard rules for changing anything
 - [ROADMAP.md](ROADMAP.md) — phased plan (deployment → Plane CE tracking →
@@ -52,8 +49,10 @@ REST API / MCP access for bots and AI agents.
 ## Quick start
 
 ```bash
-# 1. Fresh Ubuntu VPS: 4 vCPU / 8 GB RAM / 100 GB SSD. SSH keys only.
-# 2. Firewall: 22/tcp, 80/tcp, 443/tcp, 10000/udp
+# 1. Fresh Ubuntu VPS (MongoDB 8.0 will not start on Linux 6.19 - 7.0.13,
+#    check with `uname -r`): 4 vCPU / 8 GB RAM / 100 GB SSD. SSH keys only.
+# 2. Firewall, at the host panel too: 22/tcp, 80/tcp, 443/tcp, 10000/udp
+#    (plus 8443/tcp if meetings use port 8443)
 # 3. DNS A records -> VPS IP:   chat.yourdomain   meet.yourdomain
 # 4. Install Docker and clone this repo
 apt-get update && apt-get -y install docker.io docker-compose-v2 git
@@ -66,14 +65,16 @@ docker compose up -d
 docker compose logs -f rocketchat
 ```
 
-Admin login: `grep ^ADMIN_ .env`. Change the password and turn on 2FA after the
-first login. The third `setup.sh` argument is the admin account's email.
+Admin login: `grep ^ADMIN_ .env`. The third `setup.sh` argument is the admin account's email.
 
 Then create the team channels (`general` already exists):
 
 ```bash
 ./channels.sh   # public: sales, bugs; invite-only: developers, tech-team
 ```
+
+`channels.sh` logs in with the password in `.env`, so run it first. Then change
+that password and turn on 2FA.
 
 ## File map
 
@@ -89,7 +90,6 @@ Then create the team channels (`general` already exists):
 | `sentry-hook/` | Flask relay: Sentry webhooks -> #alerts / #alerts-critical |
 | `AGENTS.md` | Project context for AI agents and maintainers |
 | `ROADMAP.md` | Phased plan and decision log |
-| `Self-Hosted-Slack-Setup-Guide.pdf` | The complete runbook |
 
 ## Daily operations
 

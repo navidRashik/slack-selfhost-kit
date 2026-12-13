@@ -1,0 +1,21 @@
+# Caddy v2 - automatic Let's Encrypt TLS for all three subdomains.
+# Domains and email are injected from .env by docker compose.
+
+{
+	email {$ACME_EMAIL}
+}
+
+# Rocket.Chat (web, REST API, websockets)
+{$CHAT_DOMAIN} {
+	reverse_proxy rocketchat:3000
+}
+
+# Jitsi Meet (calls - internal HTTP, Caddy terminates TLS)
+{$MEET_DOMAIN} {
+	reverse_proxy jitsi-web:8080
+}
+
+# Alert relay (Sentry webhook receiver)
+{$HOOKS_DOMAIN} {
+	reverse_proxy sentry-hook:8123
+}

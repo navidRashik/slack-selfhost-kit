@@ -1,0 +1,8 @@
+# Secrets - never commit
+.env
+
+# Runtime state from the containers
+jitsi-cfg/
+*.archive.gz
+uploads-*.tgz
+mongo-*.archive.gz

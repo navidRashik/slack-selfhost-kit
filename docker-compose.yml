@@ -31,6 +31,8 @@ services:
     ports:
       - "80:80"
       - "443:443"
+      # Only used when MEET_DOMAIN is <chat domain>:8443 (no second DNS record)
+      - "8443:8443"
     environment:
       CHAT_DOMAIN: ${CHAT_DOMAIN}
       MEET_DOMAIN: ${MEET_DOMAIN}

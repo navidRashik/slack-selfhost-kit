@@ -27,6 +27,8 @@ REST API / MCP access for bots and AI agents.
 
 ## Read before you deploy
 
+- **No DNS record for calls?** Pass `chat.yourdomain.com:8443` as the meet
+  domain to `setup.sh` and open 8443/tcp.
 - **Push limit.** Mobile push needs Rocket.Chat Cloud registration and the free
   plans cap monthly pushes; message text passes through their gateway unless you
   turn on "hide content". Check https://www.rocket.chat/pricing against your team size.

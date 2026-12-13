@@ -62,7 +62,7 @@ troubleshooting · 11 deferred integrations · Appendix A file map + env referen
 ```bash
 git clone https://github.com/navidRashik/slack-selfhost-kit.git /opt/slack-selfhost-kit
 cd /opt/slack-selfhost-kit
-./setup.sh chat.yourdomain.com meet.yourdomain.com hooks.yourdomain.com you@example.com
+./setup.sh chat.yourdomain.com meet.yourdomain.com hooks.yourdomain.com admin@yourdomain.com
 docker compose up -d
 docker compose logs -f rocketchat          # wait for a clean start
 grep -E 'ADMIN_' .env                      # first admin login
@@ -105,15 +105,11 @@ backup commands that reference them stay stable regardless of the folder name.
 10. **Public-safe.** The repo contains zero secrets and can be flipped to private at
     any time without breaking anything.
 
-## 6. Current status (as of 2026-12-13)
+## 6. Changes after the first deployment review (2026-12-13)
 
-- [x] Compose stack (9 services), `.env.example`, Caddyfile, `setup.sh`, `.gitignore`
-- [x] `sentry-hook` relay code (optional; disabled until `RC_HOOK_URL_*` filled)
-- [x] README quick start and daily operations
-- [x] `Self-Hosted-Slack-Setup-Guide.pdf` — 13-page runbook, QA-checked
-- [x] Version audit 2026-12-13: all pins checked against upstream - Rocket.Chat
-      9.1.0 is the newest release, MongoDB held at 8.2 for compatibility, Jitsi
-      and Caddy ride auto-updating tags (stable-11509-2 / 2.11.9), sentry-hook
-      bumped to python 3.14-alpine + flask 3.1.3 + requests 2.34.2 + gunicorn 27.0.1
-- [ ] **Not yet deployed** — no VPS has run `setup.sh`; nothing here is live yet
-- [ ] ClickUp-replacement kit (Plane CE) — planned, separate repo/VPS (ROADMAP.md §Phase 2)
+These override anything above that disagrees: MongoDB is `8.0`; Jitsi comes from
+`ghcr.io/jitsi` pinned by `JITSI_VERSION`, with its settings in `jitsi.env` and
+XMPP names left at image defaults; Jitsi requires Rocket.Chat-signed tokens;
+public sign-up is disabled; the sentry relay is off unless the `alerts` profile
+is on; `setup.sh` takes chat domain, meet domain and admin email; `channels.sh` creates
+the channels.

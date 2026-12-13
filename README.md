@@ -3,8 +3,27 @@
 One Docker Compose stack: Rocket.Chat (chat) + MongoDB 8.2 + Jitsi Meet
 (group calls) + Caddy (automatic HTTPS) + a tiny Sentry webhook relay.
 
-A complete PDF runbook is being finalized and will be added to this repo.
-This README covers everything needed to get the stack running.
+## Why this exists
+
+A 50-person team (mixed technical and non-technical) wanted a Slack replacement they
+fully control: one VPS, about 30 minutes of setup, automatic TLS, and no per-seat
+fees. Data stays on the team's own server, official Rocket.Chat apps connect directly
+to the workspace URL (no app-store publishing), and push notifications ride
+Rocket.Chat's free official gateway.
+
+**Use cases:** daily chat (channels, DMs, threads, file sharing), voice and video
+calls through self-hosted Jitsi (desktop solid; mobile ringing upstream-experimental),
+mobile push, ops alerts from Sentry/Datadog via the optional relay (deferred), and
+REST API / MCP access for bots and AI agents.
+
+## Documentation
+
+- `Self-Hosted-Slack-Setup-Guide.pdf` — the complete 13-page runbook: deploy,
+  workspace setup, push gateway, Jitsi calls, MCP/CLI access, backups, troubleshooting
+- [AGENTS.md](AGENTS.md) — project context for AI agents and maintainers: what this
+  is, why every decision was made, hard rules for changing anything
+- [ROADMAP.md](ROADMAP.md) — phased plan (deployment → Plane CE tracking →
+  observability → agents → hardening) and the decision log
 
 ## Quick start (about 30 minutes, mostly DNS propagation)
 
@@ -26,9 +45,9 @@ docker compose logs -f rocketchat   # wait until the server logs that it is runn
 Admin login: `grep -E 'ADMIN_' .env` (username `admin`, generated password).
 
 After first boot, finish setup inside Rocket.Chat (push gateway, Jitsi
-provider, mobile ringing) - covered in the full guide. The Sentry/Datadog
-relay ships pre-wired but is OPTIONAL and deferred for now: leave
-`RC_HOOK_URL_*` empty until you want to wire alerts into your channels.
+provider, mobile ringing) - covered in the PDF guide. The Sentry/Datadog
+relay ships pre-wired but is OPTIONAL: leave `RC_HOOK_URL_*` empty for now
+and connect your alert sources later (see Appendix A of the guide).
 
 ## File map
 
@@ -38,7 +57,10 @@ relay ships pre-wired but is OPTIONAL and deferred for now: leave
 | `.env.example` | All configuration; `setup.sh` turns it into `.env` |
 | `Caddyfile` | Reverse proxy + automatic Let's Encrypt certificates |
 | `setup.sh` | One-time configuration script (domains, secrets, dirs) |
-| `sentry-hook/` | Flask relay: Sentry webhooks -> #alerts / #alerts-critical (optional, deferred) |
+| `sentry-hook/` | Flask relay: Sentry webhooks -> #alerts / #alerts-critical |
+| `AGENTS.md` | Project context for AI agents and maintainers |
+| `ROADMAP.md` | Phased plan and decision log |
+| `Self-Hosted-Slack-Setup-Guide.pdf` | The complete runbook |
 
 ## Daily operations
 

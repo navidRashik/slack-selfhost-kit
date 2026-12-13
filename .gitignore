@@ -9,3 +9,4 @@ jitsi-cfg/
 *.archive.gz
 uploads-*.tgz
 mongo-*.archive.gz
+__pycache__/

@@ -14,18 +14,18 @@ and non-technical)**, packaged as a single Docker Compose stack:
 | --- | --- | --- |
 | Rocket.Chat | 9.1.0 (`RC_RELEASE`) | Channels, DMs, threads, file sharing, official mobile/desktop apps |
 | MongoDB | 8.0 (`MONGO_RELEASE`), single-node replica set `rs0` | All chat state; Rocket.Chat requires an oplog, hence the replica set |
-| Jitsi Meet | `stable` images (currently stable-11509-2) | Self-hosted voice/video calls: web, prosody, jicofo, jvb |
+| Jitsi Meet | `ghcr.io/jitsi`, `JITSI_VERSION` (stable-11509-2) | Self-hosted voice/video calls: web, prosody, jicofo, jvb |
 | Caddy | 2-alpine (currently 2.11.9) | Reverse proxy; automatic Let's Encrypt TLS for each domain |
 | sentry-hook | built from `./sentry-hook` | Tiny optional relay: Sentry/Datadog webhooks → Rocket.Chat channels (staged, deferred) |
 
 Target deployment: one VPS (Ubuntu, 4 vCPU / 8 GB RAM / 100 GB SSD), two DNS
-A records, roughly 30 minutes of work. The full step-by-step runbook is
+A records. The runbook is the README.
 
 ## 2. Use cases this kit must support
 
 1. **Daily team chat** — public/private channels, DMs, threads, file sharing, search.
-2. **Voice and video calls** — per-channel Jitsi rooms, screen sharing. Desktop calls
-   are fully solid; native lock-screen ringing on mobile is upstream-experimental
+2. **Voice and video calls** — per-channel Jitsi rooms, screen sharing. Needs UDP 10000;
+    native lock-screen ringing on mobile is upstream-experimental
    (accepted limitation, decision #4).
 3. **Mobile push notifications** — relayed through Rocket.Chat's official free push
    gateway (`gateway.rocket.chat`, outbound HTTPS only).
@@ -34,42 +34,37 @@ A records, roughly 30 minutes of work. The full step-by-step runbook is
 5. **Ops alerts (deferred)** — Sentry/Datadog webhooks → `sentry-hook` relay → RC
    channel webhook. Disabled until `RC_HOOK_URL_*` is filled.
 6. **Automation and AI agents** — REST API with one limited bot user per integration,
-   incoming webhooks for one-way posts, and MCP servers for agent access (guide
-   chapter 8).
+   incoming webhooks for one-way posts (`clickup/`), and a small MCP server for
+   Claude (`mcp/`).
 
 ## 3. Repo map
 
 | Path | Purpose |
 | --- | --- |
-| `docker-compose.yml` | The whole stack: 9 services, 2 networks (`chat`/`meet`), 4 volumes |
-| `.env.example` | Every configuration variable, `__XXX__` placeholders, comments on their own lines |
-| `setup.sh` | One-time configurator: fills `.env`, generates all secrets, creates `jitsi-cfg/` |
-| `Caddyfile` | Reverse-proxy rules; certificates issued and renewed automatically |
-| `sentry-hook/` | Optional Flask relay (Sentry/Datadog → Rocket.Chat), disabled until wired |
-| `.gitignore` | Keeps `.env`, `jitsi-cfg/`, and backups out of version control |
-| `AGENTS.md` | This file — project context |
+| `docker-compose.yml` | The whole stack: caddy, mongo, mongo-init, rocketchat, four jitsi services; sentry-hook behind the `alerts` profile |
+| `.env.example`, `jitsi.env.example` | Configuration templates; `setup.sh` fills them |
+| `setup.sh` | One-time configurator: env files, secrets, `jitsi-cfg/` |
+| `channels.sh`, `backup.sh` | Create the team channels; nightly database dump |
+| `Caddyfile`, `sites/` | Reverse proxy; extra sites go in `sites/*.caddy` |
+| `mcp/`, `clickup/` | Claude connector; ClickUp alert webhook script |
+| `sentry-hook/` | Optional alert relay, disabled by default |
 | `ROADMAP.md` | Phased plan and decision log |
-
-Guide chapter map for quick lookup: 1 what you deploy · 2 prerequisites & DNS · 3
-setup.sh · 4 deploy · 5 workspace/channels · 6 mobile & push · 7 Jitsi calls (7.2
-mobile ringing status) · 8 MCP & CLI access · 9 backups & updates · 10
-troubleshooting · 11 deferred integrations · Appendix A file map + env reference.
 
 ## 4. How to run
 
 ```bash
 git clone https://github.com/navidRashik/slack-selfhost-kit.git /opt/slack-selfhost-kit
 cd /opt/slack-selfhost-kit
-./setup.sh chat.yourdomain.com meet.yourdomain.com hooks.yourdomain.com admin@yourdomain.com
+./setup.sh chat.yourdomain.com meet.yourdomain.com admin@yourdomain.com
 docker compose up -d
 docker compose logs -f rocketchat          # wait for a clean start
 grep -E 'ADMIN_' .env                      # first admin login
+./channels.sh                              # team channels
 ```
 
-Prerequisites and DNS records: README quick start and guide chapter 2. The compose
-**project name is pinned to `slack-selfhost`** by the top-level `name:` key in
-`docker-compose.yml`, so container names (`slack-selfhost-mongo-1`, ...) and the
-backup commands that reference them stay stable regardless of the folder name.
+Prerequisites, DNS and the steps only a person can do: README. The compose
+**project name is pinned to `slack-selfhost`** so volume and network names stay
+stable regardless of the folder name.
 
 ## 5. Hard rules (conventions and constraints)
 
@@ -81,33 +76,31 @@ backup commands that reference them stay stable regardless of the folder name.
    replaces them via its `sed` list. Adding a variable means updating BOTH
    `.env.example` AND the `sed` list in `setup.sh` in the same commit.
 3. **Version pins are deliberate.** `RC_RELEASE=9.1.0`, `MONGO_RELEASE=8.0` live in
-   `.env`. Do not bump them in a generic "update deps" pass; upgrades follow guide
-   §9.3 (backup first, never skip more than one major version at a time). Do NOT
+   `.env`. Do not bump them in a generic "update deps" pass; back up first and
+   never skip more than one major version at a time. Do NOT
    move MongoDB to 9.x until the Rocket.Chat releases API lists 9.x in
    `compatibleMongoVersions` for the pinned RC release (check with
    `curl -s https://releases.rocket.chat/<version>/info`) - as of Rocket.Chat
-   9.1.0 only the 8.0-series is supported (verified with 8.2).
+   9.1.0 only the 8.0-series is supported.
 4. **Rocket.Chat's image** comes from `registry.rocket.chat/rocketchat/rocket.chat`,
    not Docker Hub.
 5. **MongoDB must run with `--replSet rs0`.** The one-shot `mongo-init` service does
    `rs.initiate()` once and must keep `restart: "no"`.
-6. **Jitsi media path.** UDP 10000 inbound must be open, and `VPS_IP` in `.env` must
-   be the machine's real public IPv4 (NAT'd cloud instances break video otherwise).
+6. **Jitsi media path.** UDP 10000 inbound must be open in every firewall, including the
+   hosting provider's, and `JVB_ADVERTISE_IPS` in `jitsi.env` must be the machine's real public IPv4 (NAT'd cloud instances break video otherwise).
 7. **Domains are env-driven.** The Caddyfile reads `{$CHAT_DOMAIN}` etc. from `.env`;
    a domain change is a `.env` edit plus a Caddy restart, not a config rewrite.
 8. **`setup.sh` refuses to overwrite an existing `.env`** — that guard is intentional;
    do not "fix" it.
 9. **RAM budget.** The 8 GB VPS runs chat + Jitsi + proxy. Do not add services to this
-   compose file as a drive-by edit (Plane, self-hosted Sentry, etc. get their own VPS
-   and their own kit — see ROADMAP.md).
+   compose file as a drive-by edit. Other tools get their own kit and compose project (Plane
+   runs that way on the same server; see ROADMAP.md).
 10. **Public-safe.** The repo contains zero secrets and can be flipped to private at
     any time without breaking anything.
 
-## 6. Changes after the first deployment review (2026-12-13)
+## 6. Status (2026-12-14)
 
-These override anything above that disagrees: MongoDB is `8.0`; Jitsi comes from
-`ghcr.io/jitsi` pinned by `JITSI_VERSION`, with its settings in `jitsi.env` and
-XMPP names left at image defaults; Jitsi requires Rocket.Chat-signed tokens;
-public sign-up is disabled; the sentry relay is off unless the `alerts` profile
-is on; `setup.sh` takes chat domain, meet domain and admin email; `channels.sh` creates
-the channels.
+Deployed once on Ubuntu 26.10 (4 vCPU / 8 GB): chat, channels, Jitsi app with
+token login, ClickUp webhook on the Rocket.Chat side, Plane alongside.
+Not yet verified: audio/video (the provider firewall blocked UDP 10000), mobile
+push, a restore of `backup.sh`, SMTP (no mail server yet), the ClickUp side of the webhook.

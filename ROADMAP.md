@@ -9,7 +9,7 @@ phase completes or a decision changes.
 - Rocket.Chat 9.1.0 + MongoDB 8.0 + Jitsi Meet + Caddy, one compose file
 - One-time `setup.sh`, `channels.sh`, `backup.sh`; optional alert relay
 
-## Phase 1 — Production deployment — DONE except calls and push
+## Phase 1 — Production deployment — PARTLY DONE (open items below)
 
 - [x] Server set up, SSH keys only, DNS for chat and meet
 - [x] Workspace registered with Rocket.Chat Cloud, Jitsi app installed
@@ -24,7 +24,7 @@ phase completes or a decision changes.
 Plane Community Edition v1.5.1, self-hosted, from its own kit. It runs on the
 chat server as a separate compose project (decision #6).
 
-- [x] Deployed behind this kit's Caddy, sign-up off, team accounts
+- [x] Deployed behind this kit's Caddy (site file supplied by the Plane kit), sign-up off, team accounts
 - [ ] Copy existing ClickUp data
 - [ ] Task alerts into a chat channel
 - Not in CE (paid tiers only): wiki, time tracking, templates, dashboards,
@@ -44,7 +44,7 @@ chat server as a separate compose project (decision #6).
 
 ## Phase 4 — Automation and AI agents — PLANNED
 
-- One limited bot user per integration (never automate as admin — guide §8.1)
+- One limited bot user per integration (never automate as admin)
 - Incoming webhooks for one-way posts (CI results, cron jobs)
 - MCP server for Rocket.Chat so coding agents can search messages and post updates;
   runs wherever the agent lives, talks to the same REST API

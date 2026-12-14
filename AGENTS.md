@@ -77,11 +77,11 @@ stable regardless of the folder name.
    `.env.example` AND the `sed` list in `setup.sh` in the same commit.
 3. **Version pins are deliberate.** `RC_RELEASE=9.1.0`, `MONGO_RELEASE=8.0` live in
    `.env`. Do not bump them in a generic "update deps" pass; back up first and
-   ( never skip more than one major version at a time). Do NOT
+   never skip more than one major version at a time. Do NOT
    move MongoDB to 9.x until the Rocket.Chat releases API lists 9.x in
    `compatibleMongoVersions` for the pinned RC release (check with
    `curl -s https://releases.rocket.chat/<version>/info`) - as of Rocket.Chat
-   9.1.0 only the 8.0-series is supported .
+   9.1.0 only the 8.0-series is supported.
 4. **Rocket.Chat's image** comes from `registry.rocket.chat/rocketchat/rocket.chat`,
    not Docker Hub.
 5. **MongoDB must run with `--replSet rs0`.** The one-shot `mongo-init` service does
@@ -93,7 +93,7 @@ stable regardless of the folder name.
 8. **`setup.sh` refuses to overwrite an existing `.env`** — that guard is intentional;
    do not "fix" it.
 9. **RAM budget.** The 8 GB VPS runs chat + Jitsi + proxy. Do not add services to this
-   compose file as a drive-by edit Other tools get their own kit and compose project (Plane
+   compose file as a drive-by edit. Other tools get their own kit and compose project (Plane
    runs that way on the same server; see ROADMAP.md).
 10. **Public-safe.** The repo contains zero secrets and can be flipped to private at
     any time without breaking anything.
@@ -103,4 +103,4 @@ stable regardless of the folder name.
 Deployed once on Ubuntu 26.10 (4 vCPU / 8 GB): chat, channels, Jitsi app with
 token login, ClickUp webhook on the Rocket.Chat side, Plane alongside.
 Not yet verified: audio/video (the provider firewall blocked UDP 10000), mobile
-push, a restore of `backup.sh`, the ClickUp side of the webhook.
+push, a restore of `backup.sh`, SMTP (no mail server yet), the ClickUp side of the webhook.

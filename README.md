@@ -32,8 +32,13 @@ REST API / MCP access for bots and AI agents.
 - **Push limit.** Mobile push needs Rocket.Chat Cloud registration and the free
   plans cap monthly pushes; message text passes through their gateway unless you
   turn on "hide content". Check https://www.rocket.chat/pricing against your team size.
+- **Calls need two manual steps.** Register the workspace with Rocket.Chat
+  Cloud, then install the Jitsi app in Administration > Marketplace (the store
+  refuses installs over the API until it is "bought" in the UI).
+- **Open UDP 10000 at the hosting provider too**, not only in ufw, or calls
+  fail with "your network may be blocking the call".
 - **Meetings are private.** Jitsi only accepts tokens signed by Rocket.Chat.
-  Install the Jitsi app from the Marketplace, then set: domain = your meet domain,
+  In the app set: domain = your meet domain,
   Token authentication = on, Application ID = `rocketchat`, Secret =
   `JWT_APP_SECRET` from `jitsi.env`, Token audience = `RocketChat`.
 - **Sign-up is closed.** Admins create or invite users.
@@ -49,6 +54,7 @@ REST API / MCP access for bots and AI agents.
 ## Quick start
 
 ```bash
+# 0. SSH keys only: set PasswordAuthentication no once your key works
 # 1. Fresh Ubuntu VPS (MongoDB 8.0 will not start on Linux 6.19 - 7.0.13,
 #    check with `uname -r`): 4 vCPU / 8 GB RAM / 100 GB SSD. SSH keys only.
 # 2. Firewall, at the host panel too: 22/tcp, 80/tcp, 443/tcp, 10000/udp
